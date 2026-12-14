@@ -7,6 +7,7 @@ import {
   validateTimeSignature,
 } from '../../core/models/time-signature.util';
 import { ScoreModelService } from '../../core/state/score-model.service';
+import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 
 const CUSTOM_VALUE = 'custom';
@@ -14,13 +15,13 @@ const CUSTOM_VALUE = 'custom';
 /** Toolbar control: preset dropdown plus a custom numerator/denominator editor with validation. */
 @Component({
   selector: 'app-time-signature-control',
-  imports: [HlmTooltipImports],
+  imports: [HlmButtonImports, HlmTooltipImports],
   templateUrl: './time-signature-control.html',
   styleUrl: './time-signature-control.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TimeSignatureControl {
-  private readonly scoreModel = inject(ScoreModelService);
+  protected readonly scoreModel = inject(ScoreModelService);
 
   protected readonly presets = PRESET_TIME_SIGNATURES.map((preset) => ({
     value: timeSignatureLabel(preset),

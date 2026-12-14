@@ -235,4 +235,19 @@ describe('EditorPage', () => {
       expect(session.dirty()).toBeFalse();
     });
   });
+
+  describe('measure width', () => {
+    it('widens with + and returns to the default on the value button', () => {
+      const fixture = TestBed.createComponent(EditorPage);
+      fixture.detectChanges();
+      const scoreModel = TestBed.inject(ScoreModelService);
+      const button = (label: string) => fixture.nativeElement.querySelector(`[aria-label="Širina takta"] [aria-label="${label}"]`) as HTMLButtonElement;
+
+      button('Širi taktovi').click();
+      expect(scoreModel.document().measureWidth).toBe(280);
+
+      (fixture.nativeElement.querySelector('[aria-label="Širina takta"] .zoom-value') as HTMLButtonElement).click();
+      expect(scoreModel.document().measureWidth).toBe(260);
+    });
+  });
 });

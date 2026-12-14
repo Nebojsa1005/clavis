@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, HostListener, computed, inject, sig
 import { RouterLink } from '@angular/router';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { Clef, CLEFS, NoteDuration } from '../../core/models/score.model';
+import { DEFAULT_MEASURE_WIDTH, MAX_MEASURE_WIDTH, MIN_MEASURE_WIDTH } from '../../core/models/score-document';
 import { DEFAULT_SHEET_TITLE, ExportService } from '../../core/services/export.service';
 import { PlaybackService } from '../../core/services/playback.service';
 import { CaretService } from '../../core/state/caret.service';
@@ -61,6 +62,16 @@ export class EditorPage {
   private readonly exportService = inject(ExportService);
   protected readonly session = inject(ScoreSessionService);
   protected readonly viewZoom = inject(ViewZoomService);
+
+  protected readonly MEASURE_WIDTH_STEP = 20;
+  protected readonly minMeasureWidth = MIN_MEASURE_WIDTH;
+  protected readonly maxMeasureWidth = MAX_MEASURE_WIDTH;
+  protected readonly defaultMeasureWidth = DEFAULT_MEASURE_WIDTH;
+  protected readonly measureWidth = computed(() => this.scoreModel.document().measureWidth ?? DEFAULT_MEASURE_WIDTH);
+
+  protected changeMeasureWidth(delta: number): void {
+    this.scoreModel.setMeasureWidth(this.measureWidth() + delta);
+  }
 
   protected readonly durationOptions: DurationOption[] = [
     { value: 'whole', key: '1', label: 'Cela', glyph: NOTE_GLYPHS.whole },

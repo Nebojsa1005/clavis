@@ -10,13 +10,14 @@ import {
   viewChild,
 } from '@angular/core';
 import {
+  Barline,
   NotationRendererService,
   SCORE_ELEMENT_ID_ATTR,
   SCORE_STAFF_ID_ATTR,
   STAFF_TEXT_HEIGHT,
   StaffTextSlot,
 } from '../../core/services/notation-renderer.service';
-import { allStaves, findStaff } from '../../core/models/score-document';
+import { allStaves, clampMeasureWidth, findStaff } from '../../core/models/score-document';
 import { pitchFromClickY } from '../../core/models/notation.util';
 import { CaretService } from '../../core/state/caret.service';
 import { NoteInputService } from '../../core/state/note-input.service';
@@ -33,6 +34,9 @@ import {
 
 /** Pointer travel (px) before a press on the staff turns into a drag selection instead of a click. */
 const DRAG_THRESHOLD_PX = 4;
+
+/** Width (px) of the grab area centred on a barline. */
+const BARLINE_HIT_WIDTH = 10;
 
 /** How strongly a pinch (or Ctrl + wheel) zooms per pixel of wheel travel. */
 const WHEEL_ZOOM_SPEED = 0.01;
@@ -103,6 +107,13 @@ export class StaffView {
   protected readonly textFields = signal<(StaffTextSlot & { text: string })[]>([]);
   protected readonly textFieldHeight = STAFF_TEXT_HEIGHT;
 
+  /** Right barline of every measure; each gets a drag handle that resizes all measures. */
+  protected readonly barlines = signal<Barline[]>([]);
+  protected readonly barlineHitWidth = BARLINE_HIT_WIDTH;
+  /** Where the barline would land while one is being dragged, with the measure width that gives. */
+  protected readonly resizeGuide = signal<{ x: number; width: number } | null>(null);
+  private resizingIndex: number | null = null;
+
   /** Preview of the note a click would enter, while the pointer is over the staff in note input. */
   protected readonly ghost = signal<NoteGhost | null>(null);
 
@@ -167,6 +178,7 @@ export class StaffView {
       }
       this.notationRenderer.render(host, document, selectedIds, caret, activeStaffId);
       const texts = new Map(allStaves(document).map((ref) => [ref.staff.id, ref.staff.text ?? '']));
+      this.barlines.set(this.notationRenderer.getBarlines());
       this.textFields.set(
         this.notationRenderer.getStaffTextSlots().map((slot) => ({ ...slot, text: texts.get(slot.staffId) ?? '' })),
       );
@@ -239,6 +251,37 @@ export class StaffView {
 
   protected onCanvasMouseLeave(): void {
     this.ghost.set(null);
+  }
+
+  protected onBarlinePointerDown(index: number, event: PointerEvent): void {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    // The guide (and so the commit) starts on the first move: a plain click must not change the width.
+    this.resizingIndex = index;
+  }
+
+  protected onBarlinePointerMove(event: PointerEvent): void {
+    if (this.resizingIndex !== null) {
+      this.moveResizeGuide(event);
+    }
+  }
+
+  protected onBarlinePointerUp(event: PointerEvent): void {
+    const guide = this.resizeGuide();
+    this.resizingIndex = null;
+    this.resizeGuide.set(null);
+    if (guide && event.type === 'pointerup') {
+      this.scoreModel.setMeasureWidth(guide.width);
+    }
+  }
+
+  private moveResizeGuide(event: PointerEvent): void {
+    const { left } = this.notationRenderer.getMeasureLayout();
+    const width = clampMeasureWidth((this.pointInScore(event).x - left) / (this.resizingIndex! + 1));
+    this.resizeGuide.set({ width, x: left + width * (this.resizingIndex! + 1) });
   }
 
   protected onTextInput(staffId: string, event: Event): void {

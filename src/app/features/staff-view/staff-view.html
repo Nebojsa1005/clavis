@@ -35,6 +35,23 @@
       (input)="onTextInput(field.staffId, $event)"
     ></textarea>
   }
+  @for (line of barlines(); track $index) {
+    <div
+      class="barline-handle"
+      aria-hidden="true"
+      [style.left.px]="line.x - barlineHitWidth / 2"
+      [style.top.px]="line.top"
+      [style.height.px]="line.bottom - line.top"
+      [style.width.px]="barlineHitWidth"
+      (pointerdown)="onBarlinePointerDown($index, $event)"
+      (pointermove)="onBarlinePointerMove($event)"
+      (pointerup)="onBarlinePointerUp($event)"
+      (pointercancel)="onBarlinePointerUp($event)"
+    ></div>
+  }
+  @if (resizeGuide(); as guide) {
+    <div class="resize-guide" [style.left.px]="guide.x"><span>{{ guide.width }} px</span></div>
+  }
   @if (selectionBox(); as box) {
     <div class="selection-box" [style.left.px]="box.left" [style.width.px]="box.width"></div>
   }

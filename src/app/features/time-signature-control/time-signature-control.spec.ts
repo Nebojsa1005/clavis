@@ -33,6 +33,20 @@ describe('TimeSignatureControl', () => {
     fixture.detectChanges();
   });
 
+  it('hides and shows the time signature with the eye button', () => {
+    const toggle = () => root().querySelector('button[aria-label$="oznaku takta"]') as HTMLButtonElement;
+    expect(toggle().getAttribute('aria-label')).toBe('Sakrij oznaku takta');
+
+    toggle().click();
+    fixture.detectChanges();
+    expect(scoreModel.score().timeSignature.hidden).toBeTrue();
+    expect(toggle().getAttribute('aria-label')).toBe('Prikaži oznaku takta');
+
+    toggle().click();
+    fixture.detectChanges();
+    expect(scoreModel.score().timeSignature.hidden).toBeUndefined();
+  });
+
   it('shows the current time signature as the selected preset', () => {
     expect(presetSelect().value).toBe('4/4');
   });

@@ -53,6 +53,8 @@ export interface Measure {
 export interface TimeSignature {
   numerator: number;
   denominator: number;
+  /** Not drawn at the start of the staff (the meter still applies); unset = shown. */
+  hidden?: boolean;
 }
 
 export interface Score {

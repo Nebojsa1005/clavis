@@ -132,6 +132,24 @@ describe('score document', () => {
     });
   });
 
+  describe('measureWidth', () => {
+    it('survives mapStaffScores and normalizeDocument', () => {
+      const doc = { measureWidth: 300, parts: [createPart('Klavir', [scoreOf([quarter()]), scoreOf([quarter()], [quarter()])])] };
+
+      expect(mapStaffScores(doc, (score) => score).measureWidth).toBe(300);
+      expect(normalizeDocument(doc).measureWidth).toBe(300);
+    });
+
+    it('is accepted when missing and rejected when not a finite number', () => {
+      const doc = documentFromScore(createEmptyScore());
+
+      expect(isScoreDocument(doc)).toBeTrue();
+      expect(isScoreDocument({ ...doc, measureWidth: 300 })).toBeTrue();
+      expect(isScoreDocument({ ...doc, measureWidth: '300' })).toBeFalse();
+      expect(isScoreDocument({ ...doc, measureWidth: NaN })).toBeFalse();
+    });
+  });
+
   describe('normalizeDocument', () => {
     it('returns the same object when nothing needs fixing', () => {
       const doc = { parts: [createPart('Klavir', [scoreOf([quarter()]), scoreOf([quarter()])])] };

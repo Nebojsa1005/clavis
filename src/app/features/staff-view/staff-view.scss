@@ -81,3 +81,37 @@
   background: color-mix(in srgb, var(--color-accent) 10%, transparent);
   pointer-events: none;
 }
+
+/* Grab area on a barline; drawn only on hover. Neutral ink: blue is reserved for selection. */
+.barline-handle {
+  position: absolute;
+  cursor: col-resize;
+  touch-action: none;
+
+  &:hover {
+    background: color-mix(in srgb, var(--foreground) 12%, transparent);
+  }
+}
+
+.resize-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--foreground);
+  pointer-events: none;
+
+  span {
+    position: absolute;
+    top: 0;
+    left: 4px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: var(--foreground);
+    color: var(--background);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 14px;
+    white-space: nowrap;
+  }
+}

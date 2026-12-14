@@ -57,6 +57,12 @@
         <button hlmBtn variant="ghost" size="sm" type="button" [disabled]="!viewZoom.canZoomIn()" (click)="viewZoom.zoomIn()" aria-label="Uvećaj" hlmTooltip="Uvećaj (pinch ili Ctrl + točkić)" position="bottom">+</button>
       </div>
 
+      <div class="segmented" role="group" aria-label="Širina takta">
+        <button hlmBtn variant="ghost" size="sm" type="button" [disabled]="measureWidth() <= minMeasureWidth" (click)="changeMeasureWidth(-MEASURE_WIDTH_STEP)" aria-label="Uži taktovi" hlmTooltip="Uži taktovi" position="bottom">−</button>
+        <button hlmBtn variant="ghost" size="sm" type="button" class="zoom-value" (click)="scoreModel.setMeasureWidth(defaultMeasureWidth)" hlmTooltip="Vrati podrazumevanu širinu" position="bottom">{{ measureWidth() }} px</button>
+        <button hlmBtn variant="ghost" size="sm" type="button" [disabled]="measureWidth() >= maxMeasureWidth" (click)="changeMeasureWidth(MEASURE_WIDTH_STEP)" aria-label="Širi taktovi" hlmTooltip="Širi taktovi" position="bottom">+</button>
+      </div>
+
       <div class="segmented" role="group" aria-label="Izmene">
         <button hlmBtn variant="ghost" size="sm" type="button" [disabled]="!scoreModel.canUndo()" (click)="onUndo()" hlmTooltip="Undo (Ctrl+Z)" position="bottom">
           <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4 3 7l3 3" /><path d="M3 7h6.5a3.5 3.5 0 0 1 0 7H8" /></svg>

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { createEmptyScore, createMeasure, createNote, createRest } from '../models/score.model';
-import { allStaves, createPart, findStaff } from '../models/score-document';
+import { allStaves, createPart, DEFAULT_MEASURE_WIDTH, findStaff, MAX_MEASURE_WIDTH, MIN_MEASURE_WIDTH } from '../models/score-document';
 import { ScoreModelService } from './score-model.service';
 
 describe('ScoreModelService', () => {
@@ -92,6 +92,52 @@ describe('ScoreModelService', () => {
       service.setClef('treble');
 
       expect(service.canUndo()).toBe(false);
+    });
+  });
+
+  describe('setMeasureWidth', () => {
+    it('clamps the width and makes one undo step', () => {
+      service.setMeasureWidth(10_000);
+      expect(service.document().measureWidth).toBe(MAX_MEASURE_WIDTH);
+      service.setMeasureWidth(1);
+      expect(service.document().measureWidth).toBe(MIN_MEASURE_WIDTH);
+
+      service.undo();
+      expect(service.document().measureWidth).toBe(MAX_MEASURE_WIDTH);
+    });
+
+    it('does nothing for the current width, and the width outlives note edits', () => {
+      service.setMeasureWidth(DEFAULT_MEASURE_WIDTH);
+      expect(service.canUndo()).toBeFalse();
+
+      service.setMeasureWidth(300);
+      service.appendElement(createNote('C', 4, 'quarter'));
+      expect(service.document().measureWidth).toBe(300);
+    });
+  });
+
+  describe('setTimeSignatureHidden', () => {
+    it('hides the time signature of every staff in one undo step, and keeps it hidden on a new meter', () => {
+      service.replaceScore(createEmptyScore());
+      service.addPart('piano');
+
+      service.setTimeSignatureHidden(true);
+      expect(allStaves(service.document()).map((ref) => ref.staff.score.timeSignature.hidden)).toEqual([true, true, true]);
+
+      service.setTimeSignature({ numerator: 3, denominator: 4 });
+      expect(service.score().timeSignature).toEqual({ numerator: 3, denominator: 4, hidden: true });
+
+      service.undo();
+      service.undo();
+      expect(allStaves(service.document()).every((ref) => !ref.staff.score.timeSignature.hidden)).toBeTrue();
+    });
+
+    it('drops the flag when shown again', () => {
+      service.replaceScore(createEmptyScore());
+      service.setTimeSignatureHidden(true);
+      service.setTimeSignatureHidden(false);
+
+      expect(service.score().timeSignature).toEqual({ numerator: 4, denominator: 4 });
     });
   });
 

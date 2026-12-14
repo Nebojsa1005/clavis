@@ -37,6 +37,14 @@ describe('NotationRendererService', () => {
     container.remove();
   });
 
+  it('draws the time signature only while it is not hidden', () => {
+    service.render(container, createEmptyScore());
+    expect(container.querySelectorAll('.vf-timesignature').length).toBe(1);
+
+    service.render(container, { ...createEmptyScore(), timeSignature: { numerator: 4, denominator: 4, hidden: true } });
+    expect(container.querySelectorAll('.vf-timesignature').length).toBe(0);
+  });
+
   it('renders an SVG stave for a score with notes', () => {
     const score = createEmptyScore();
     score.measures[0].elements.push(createNote('C', 4, 'quarter'));
@@ -672,6 +680,52 @@ describe('NotationRendererService', () => {
       expect(colored.length).toBe(1);
     });
   });
+  describe('measure width', () => {
+    const twoMeasures = (width?: number) => ({
+      ...documentFromScore(createEmptyScore()),
+      ...(width && { measureWidth: width }),
+      parts: [
+        createPart('Klavir', [
+          {
+            ...createEmptyScore(),
+            measures: [
+              createMeasure([createNote('C', 4, 'quarter'), createNote('D', 4, 'quarter'), createNote('E', 4, 'quarter'), createNote('F', 4, 'quarter')]),
+              createMeasure([createNote('G', 4, 'whole')]),
+            ],
+          },
+        ]),
+      ],
+    });
+
+    it('keeps the default layout when no width is set', () => {
+      service.render(container, twoMeasures());
+
+      expect(service.getBarlines().map((line) => line.x)).toEqual([270, 530]);
+      expect(service.getMeasureLayout()).toEqual({ left: 10, width: 260 });
+    });
+
+    it('moves barlines and spreads the notes of a measure when wider', () => {
+      service.render(container, twoMeasures());
+      const narrow = { barlines: service.getBarlines().map((l) => l.x), notes: service.getCaretX({ measureIndex: 0, voice: 0, tick: 192 })! };
+
+      service.render(container, twoMeasures(400));
+
+      expect(service.getBarlines().map((l) => l.x)).toEqual([410, 810]);
+      expect(service.getCaretX({ measureIndex: 0, voice: 0, tick: 192 })!).toBeGreaterThan(narrow.notes);
+    });
+
+    it("keeps the user's width even when the notes no longer fit, down to 20 px", () => {
+      const dense = createEmptyScore();
+      dense.measures[0].elements = Array.from({ length: 16 }, () => createNote('C', 4, 'sixteenth'));
+
+      service.render(container, { ...documentFromScore(dense), measureWidth: 20 });
+
+      expect(service.getMeasureLayout().width).toBe(20);
+      expect(service.getBarlines()[0].x).toBe(service.getMeasureLayout().left + 20);
+      expect(container.querySelectorAll('.vf-stavenote').length).toBe(16);
+    });
+  });
+
   describe('sheet', () => {
     const longScore = (measures: number): Score => ({
       ...createEmptyScore(),
@@ -747,6 +801,19 @@ describe('NotationRendererService', () => {
       const [textSvg] = service.renderSheet(container, withText, { title: 'T' });
 
       expect(measuresInFirstSystem(textSvg)).toBeLessThan(measuresInFirstSystem(plainSvg));
+    });
+
+    it('makes the measures of a system equally wide, and fewer fit when they are wider', () => {
+      const staveWidths = (svg: SVGSVGElement) => {
+        const staves = Array.from(svg.querySelectorAll('.vf-stave')).map((stave) => stave.getBoundingClientRect());
+        return staves.filter((rect) => rect.top === staves[0].top).map((rect) => rect.width);
+      };
+      const [normal] = service.renderSheet(container, documentFromScore(longScore(8)), { title: 'T' });
+      const [wide] = service.renderSheet(container, { ...documentFromScore(longScore(8)), measureWidth: 500 }, { title: 'T' });
+
+      const [, ...rest] = staveWidths(normal);
+      expect(Math.max(...rest) - Math.min(...rest)).toBeLessThan(1);
+      expect(staveWidths(wide).length).toBeLessThan(staveWidths(normal).length);
     });
 
     it('puts a second line of text below the first', () => {

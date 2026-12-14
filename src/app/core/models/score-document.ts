@@ -25,6 +25,16 @@ export interface Part {
 
 export interface ScoreDocument {
   parts: Part[];
+  /** Width of every measure in the editor (and the natural width in print), px; unset = default. */
+  measureWidth?: number;
+}
+
+export const DEFAULT_MEASURE_WIDTH = 260;
+export const MIN_MEASURE_WIDTH = 20;
+export const MAX_MEASURE_WIDTH = 600;
+
+export function clampMeasureWidth(width: number): number {
+  return Math.min(MAX_MEASURE_WIDTH, Math.max(MIN_MEASURE_WIDTH, Math.round(width)));
 }
 
 export interface StaffRef {
@@ -56,7 +66,9 @@ export function isScoreDocument(value: unknown): value is ScoreDocument {
     return false;
   }
   const parts = (value as Record<string, unknown>)['parts'];
+  const width = (value as Record<string, unknown>)['measureWidth'];
   return (
+    (width === undefined || (typeof width === 'number' && Number.isFinite(width))) &&
     Array.isArray(parts) &&
     parts.length > 0 &&
     parts.every((part: unknown) => {
@@ -114,6 +126,7 @@ export function firstStaffId(doc: ScoreDocument): string {
 export function mapStaffScores(doc: ScoreDocument, change: (score: Score, ref: StaffRef) => Score): ScoreDocument {
   const refs = allStaves(doc);
   return {
+    ...doc,
     parts: doc.parts.map((part) => ({
       ...part,
       staves: part.staves.map((staff) => {
@@ -153,6 +166,7 @@ export function normalizeDocument(doc: ScoreDocument): ScoreDocument {
     const sameSignatures =
       result.timeSignature.numerator === reference.timeSignature.numerator &&
       result.timeSignature.denominator === reference.timeSignature.denominator &&
+      !!result.timeSignature.hidden === !!reference.timeSignature.hidden &&
       result.keySignature === reference.keySignature;
     if (!sameSignatures) {
       result = { ...result, timeSignature: { ...reference.timeSignature }, keySignature: reference.keySignature };

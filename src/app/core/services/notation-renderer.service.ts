@@ -14,7 +14,15 @@ import {
 import { beamGroups } from '../models/beam.util';
 import { CaretPosition, elementBoundaries } from '../models/caret.util';
 import { Measure, MeasureElement, NoteDuration, Score } from '../models/score.model';
-import { allStaves, asDocument, documentMeasureCount, ScoreDocument, StaffRef } from '../models/score-document';
+import {
+  allStaves,
+  asDocument,
+  clampMeasureWidth,
+  DEFAULT_MEASURE_WIDTH,
+  documentMeasureCount,
+  ScoreDocument,
+  StaffRef,
+} from '../models/score-document';
 import { tieLinks } from '../models/tie.util';
 
 const VEXFLOW_DURATION: Record<NoteDuration, string> = {
@@ -33,12 +41,13 @@ const VEXFLOW_ACCIDENTAL: Record<'sharp' | 'flat' | 'natural', string> = {
   natural: 'n',
 };
 
-const STAVE_WIDTH = 260;
+/** Width VexFlow staves are probed with (signature widths do not depend on it). */
+const STAVE_WIDTH = DEFAULT_MEASURE_WIDTH;
 const STAVE_MARGIN_X = 10;
 const STAVE_Y = 40;
 const MIN_CANVAS_HEIGHT = 200;
-/** Width the notes of an editor measure are spread over. */
-const EDITOR_FORMAT_WIDTH = STAVE_WIDTH - 50;
+/** What a measure keeps beyond the width its notes are spread over (the signatures and the barline). */
+const EDITOR_FORMAT_MARGIN = 50;
 /** Distance between the tops of two staves of one instrument (a grand staff) and of different instruments. */
 const STAFF_GAP_SAME_PART = 100;
 const STAFF_GAP_BETWEEN_PARTS = 130;
@@ -121,6 +130,13 @@ export interface MeasureLayout {
   noteXs: number[];
 }
 
+/** Right barline of one editor measure, spanning the staves, in SVG px. */
+export interface Barline {
+  x: number;
+  top: number;
+  bottom: number;
+}
+
 type DrawingContext = ReturnType<Renderer['getContext']>;
 
 export interface SheetOptions {
@@ -183,6 +199,8 @@ export class NotationRendererService {
   /** Y of the top line of every staff, in staff order, from the last render. */
   private staffTops: { id: string; topLineY: number }[] = [];
   private textSlots: StaffTextSlot[] = [];
+  private barlines: Barline[] = [];
+  private measureWidth = DEFAULT_MEASURE_WIDTH;
   private measureContext: CanvasRenderingContext2D | null = null;
   /** Staff that position queries refer to when the caller does not name one. */
   private queryStaffId: string | null = null;
@@ -197,6 +215,16 @@ export class NotationRendererService {
   /** Text field position of every staff, in staff order, from the last render. */
   getStaffTextSlots(): StaffTextSlot[] {
     return this.textSlots;
+  }
+
+  /** Right barline of every measure from the last render, for dragging the measure width. */
+  getBarlines(): Barline[] {
+    return this.barlines;
+  }
+
+  /** Width every measure had in the last render (never below what the notes need) and where the first one starts. */
+  getMeasureLayout(): { left: number; width: number } {
+    return { left: STAVE_MARGIN_X, width: this.measureWidth };
   }
 
   /** Id of the staff nearest to a y coordinate (SVG px), or null before anything was rendered. */
@@ -261,6 +289,7 @@ export class NotationRendererService {
     const columns = Math.max(documentMeasureCount(doc), 1);
 
     container.replaceChildren();
+    this.barlines = [];
     this.layouts = new Map(refs.map((ref) => [ref.staff.id, []]));
     this.queryStaffId = refs.some((ref) => ref.staff.id === activeStaffId) ? activeStaffId! : refs[0].staff.id;
 
@@ -268,13 +297,16 @@ export class NotationRendererService {
     const geometry = this.defaultStaffGeometry();
     this.staffTops = refs.map((ref, index) => ({ id: ref.staff.id, topLineY: staffYs[index] + (geometry.topLineY - STAVE_Y) }));
 
-    const totalWidth = STAVE_MARGIN_X * 2 + STAVE_WIDTH * columns;
+    // The user's choice wins even when notes no longer fit inside the measure.
+    const width = clampMeasureWidth(doc.measureWidth ?? DEFAULT_MEASURE_WIDTH);
+    this.measureWidth = width;
+    const totalWidth = STAVE_MARGIN_X * 2 + width * columns;
     const bottomLineOffset = geometry.halfStepPx * 8;
     this.textSlots = this.staffTops.map((staff) => ({
       staffId: staff.id,
       top: staff.topLineY + bottomLineOffset + STAFF_TEXT_OFFSET_Y,
       left: STAVE_MARGIN_X,
-      width: STAVE_WIDTH * columns,
+      width: width * columns,
     }));
     const lastTextBottom = this.textSlots[this.textSlots.length - 1].top + STAFF_TEXT_HEIGHT;
     const height = Math.max(MIN_CANVAS_HEIGHT, lastTextBottom + STAFF_TEXT_OFFSET_Y);
@@ -284,15 +316,20 @@ export class NotationRendererService {
 
     const notesById = new Map<string, StaveNote>();
     for (let column = 0; column < columns; column++) {
-      const x = STAVE_MARGIN_X + column * STAVE_WIDTH;
+      const x = STAVE_MARGIN_X + column * width;
       const frame: ColumnFrame = {
-        width: STAVE_WIDTH,
+        width,
         header: column === 0 ? 'full' : 'none',
-        formatWidth: () => EDITOR_FORMAT_WIDTH,
+        formatWidth: () => Math.max(0, width - EDITOR_FORMAT_MARGIN),
         record: true,
       };
       const columnStaves = this.drawColumn(context, refs, staffYs, column, x, selectedIds, notesById, frame);
       this.drawConnectors(context, doc, columnStaves, column === 0);
+      this.barlines.push({
+        x: x + width,
+        top: columnStaves[0].stave.getYForLine(0),
+        bottom: columnStaves[columnStaves.length - 1].stave.getYForLine(4),
+      });
     }
     this.drawTies(context, refs, notesById);
 
@@ -328,7 +365,7 @@ export class NotationRendererService {
     const systems: SheetSystem[] = [];
     let page = 0;
     let cursor = SHEET_MARGIN_Y + SHEET_TITLE_HEIGHT;
-    for (const row of this.breakIntoSystems(refs, words, measureCount)) {
+    for (const row of this.breakIntoSystems(refs, words, measureCount, clampMeasureWidth(doc.measureWidth ?? DEFAULT_MEASURE_WIDTH))) {
       const pageFull = options.pageHeight !== undefined && cursor + systemHeight > options.pageHeight - SHEET_MARGIN_Y;
       if (pageFull && systems.some((system) => system.page === page)) {
         page++;
@@ -422,8 +459,11 @@ export class NotationRendererService {
    * Fills each system with as many measures as fit, a measure being at least wide enough for the
    * text under it, then spreads the leftover width over the measures in proportion.
    */
-  private breakIntoSystems(refs: StaffRef[], words: SheetWord[][], measureCount: number): Omit<SheetSystem, 'page' | 'y'>[] {
+  private breakIntoSystems(refs: StaffRef[], words: SheetWord[][], measureCount: number, wantedWidth: number): Omit<SheetSystem, 'page' | 'y'>[] {
     const minWidths = this.measureMinWidths(words, measureCount);
+    // Equal measures: all take the widest minimum, and the document width raises it further.
+    const uniform = Math.max(wantedWidth - (STAVE_WIDTH - SHEET_MIN_MEASURE_WIDTH), ...minWidths);
+    minWidths.fill(uniform);
     const rows: Omit<SheetSystem, 'page' | 'y'>[] = [];
     let first = 0;
     while (first < measureCount) {
@@ -495,7 +535,7 @@ export class NotationRendererService {
    * own state (caret stops, text fields of the last real render) is left as it was.
    */
   private editorLayouts(host: HTMLElement, doc: ScoreDocument): Map<string, MeasureLayout[]> {
-    const saved = { layouts: this.layouts, staffTops: this.staffTops, textSlots: this.textSlots, queryStaffId: this.queryStaffId };
+    const saved = { layouts: this.layouts, staffTops: this.staffTops, textSlots: this.textSlots, barlines: this.barlines, measureWidth: this.measureWidth, queryStaffId: this.queryStaffId };
     const container = document.createElement('div');
     host.appendChild(container);
     try {
@@ -506,6 +546,8 @@ export class NotationRendererService {
       this.layouts = saved.layouts;
       this.staffTops = saved.staffTops;
       this.textSlots = saved.textSlots;
+      this.barlines = saved.barlines;
+      this.measureWidth = saved.measureWidth;
       this.queryStaffId = saved.queryStaffId;
     }
   }
@@ -677,7 +719,7 @@ export class NotationRendererService {
     const stave = new Stave(x, y, width);
     if (header !== 'none') {
       stave.addClef(score.clef);
-      if (header === 'full') {
+      if (header === 'full' && !score.timeSignature.hidden) {
         stave.addTimeSignature(`${score.timeSignature.numerator}/${score.timeSignature.denominator}`);
       }
       if (score.keySignature !== 'C') {
@@ -712,7 +754,7 @@ export class NotationRendererService {
     const layout = this.layouts.get(ref.staff.id)!;
 
     if (notes.length === 0) {
-      layout.push({ startX: x, endX: x + STAVE_WIDTH, ticks: [0], stopXs: [stave.getNoteStartX()], noteXs: [] });
+      layout.push({ startX: x, endX: x + this.measureWidth, ticks: [0], stopXs: [stave.getNoteStartX()], noteXs: [] });
       return;
     }
 
@@ -729,7 +771,7 @@ export class NotationRendererService {
     );
     const lastNote = notes[notes.length - 1];
     stopXs.push(Math.min(lastNote.getAbsoluteX() + CARET_GAP_AFTER_LAST_NOTE, stave.getNoteEndX()));
-    layout.push({ startX: x, endX: x + STAVE_WIDTH, ticks: elementBoundaries(measure), stopXs, noteXs: notes.map((note) => note.getAbsoluteX()) });
+    layout.push({ startX: x, endX: x + this.measureWidth, ticks: elementBoundaries(measure), stopXs, noteXs: notes.map((note) => note.getAbsoluteX()) });
   }
 
   /** Brace and barlines that tie the staves of one instrument together, plus a line at the system start. */

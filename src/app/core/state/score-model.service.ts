@@ -2,7 +2,9 @@ import { Injectable, computed, signal } from '@angular/core';
 import { changeTimeSignature, insertManyWithReflow, insertWithReflow } from '../models/insert.util';
 import { findInstrumentPreset } from '../models/instruments';
 import {
+  clampMeasureWidth,
   createPart,
+  DEFAULT_MEASURE_WIDTH,
   documentFromScore,
   findStaff,
   firstStaffId,
@@ -188,6 +190,15 @@ export class ScoreModelService {
     this.textEditStaffId = staffId;
   }
 
+  /** Sets the width of every measure, as one undo step. */
+  setMeasureWidth(width: number): void {
+    const next = clampMeasureWidth(width);
+    if (next === (this.documentState().measureWidth ?? DEFAULT_MEASURE_WIDTH)) {
+      return;
+    }
+    this.mutateDocument((doc) => ({ ...doc, measureWidth: next }));
+  }
+
   /** Changes the clef. Notes keep their pitch; only how they are drawn and entered changes. */
   setClef(clef: Clef): void {
     if (clef === this.score().clef) {
@@ -219,8 +230,23 @@ export class ScoreModelService {
     if (current.numerator === timeSignature.numerator && current.denominator === timeSignature.denominator) {
       return true;
     }
-    this.mutateDocument((doc) => mapStaffScores(doc, (score) => changeTimeSignature(score, timeSignature)));
+    // Picking another meter keeps the shown/hidden choice.
+    const next = { numerator: timeSignature.numerator, denominator: timeSignature.denominator, ...(current.hidden && { hidden: true }) };
+    this.mutateDocument((doc) => mapStaffScores(doc, (score) => changeTimeSignature(score, next)));
     return true;
+  }
+
+  /** Shows or hides the time signature at the start of every staff, as one undo step. */
+  setTimeSignatureHidden(hidden: boolean): void {
+    if (!!this.score().timeSignature.hidden === hidden) {
+      return;
+    }
+    this.mutateDocument((doc) =>
+      mapStaffScores(doc, (score) => {
+        const { hidden: _, ...timeSignature } = score.timeSignature;
+        return { ...score, timeSignature: hidden ? { ...timeSignature, hidden: true } : timeSignature };
+      }),
+    );
   }
 
   /**
